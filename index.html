@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Q3 销售数据监控看板</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:#0f1419;color:#e7e9ea;min-height:100vh;padding:20px}
+.dashboard{max-width:1500px;margin:0 auto}
+.header{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;background:linear-gradient(135deg,#1a1f2e,#1d2333);border-radius:16px;margin-bottom:20px;border:1px solid #2a3040;flex-wrap:wrap;gap:10px}
+.header h1{font-size:20px;font-weight:700;background:linear-gradient(90deg,#60a5fa,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.header-right{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.date-badge{background:#2a3040;padding:8px 14px;border-radius:8px;font-size:13px;color:#e7e9ea;font-weight:600}
+.btn{padding:7px 14px;border:1px solid #3a4050;border-radius:8px;background:#1e2535;color:#c8cdd4;cursor:pointer;font-size:12px;transition:.15s;white-space:nowrap}
+.btn:hover{background:#2a3545;border-color:#5a6a80}
+.btn-primary{background:#3b82f6;border-color:#3b82f6;color:#fff;font-weight:500}
+.btn-primary:hover{background:#2563eb}
+.btn-icon{padding:7px 10px;font-size:14px}
+.update-info{font-size:10px;color:#5a6a80;margin-left:4px;white-space:nowrap}
+.section-title{font-size:14px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;margin-top:20px}
+.card{background:linear-gradient(145deg,#1a1f2e,#1d2333);border:1px solid #2a3040;border-radius:14px;padding:20px}
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.kpi-card{text-align:center}
+.kpi-card .label{font-size:11px;color:#748094;margin-bottom:4px}
+.kpi-card .value{font-size:28px;font-weight:700}
+.kpi-card .sub{font-size:10px;color:#5a6a80;margin-top:2px}
+.c-primary .value{color:#60a5fa}.c-success .value{color:#34d399}.c-warning .value{color:#fbbf24}.c-danger .value{color:#f87171}
+.progress-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}
+.pcard .label{font-size:12px;color:#748094}
+.pcard .value{font-size:24px;font-weight:700;margin:4px 0}
+.pbar-wrap{margin-top:8px;height:8px;background:#1c2535;border-radius:4px;overflow:hidden}
+.pbar{height:100%;border-radius:4px;transition:width .4s}
+.pbar-blue{background:linear-gradient(90deg,#3b82f6,#60a5fa)}.pbar-green{background:linear-gradient(90deg,#10b981,#34d399)}.pbar-purple{background:linear-gradient(90deg,#8b5cf6,#a78bfa)}.pbar-orange{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
+.product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:12px;margin-bottom:20px}
+.product-card{text-align:center;transition:.2s}
+.product-card:hover{transform:translateY(-2px);border-color:#4a5568}
+.product-card .icon{font-size:24px;margin-bottom:4px}
+.product-card .name{font-size:12px;color:#748094;margin-bottom:2px}
+.product-card .amount{font-size:20px;font-weight:700}
+.tag{font-size:11px;padding:2px 8px;border-radius:8px;display:inline-block;font-weight:500}
+.tag-green{background:rgba(16,185,129,.15);color:#34d399}.tag-yellow{background:rgba(245,158,11,.15);color:#fbbf24}.tag-red{background:rgba(239,68,68,.15);color:#f87171}.tag-gray{background:rgba(148,163,184,.15);color:#94a3b8}
+.cht-row{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-bottom:20px}
+.cht-row.full{grid-template-columns:1fr}
+.cht-box h3{font-size:13px;color:#94a3b8;font-weight:600;margin-bottom:12px}
+.cht-wrap{position:relative;height:280px}
+.cht-wrap canvas{width:100%!important;height:100%!important}
+.dtable{width:100%;border-collapse:collapse;font-size:11px}
+.dtable th{background:#1c2535;color:#748094;padding:8px 10px;text-align:left;font-weight:500;position:sticky;top:0}
+.dtable td{padding:7px 10px;border-bottom:1px solid #1c2535}
+.dtable tr:hover td{background:rgba(59,130,246,.05)}
+.dtable .num{text-align:right}
+.twrap{max-height:420px;overflow-y:auto;border-radius:12px;border:1px solid #2a3040}
+.twrap::-webkit-scrollbar{width:6px}.twrap::-webkit-scrollbar-thumb{background:#3a4050;border-radius:3px}
+@media(max-width:900px){.kpi-row{grid-template-columns:repeat(2,1fr)}.progress-grid{grid-template-columns:1fr}.cht-row{grid-template-columns:1fr}.product-grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="dashboard">
+<div class="header">
+<h1>Q3 销售目标监控看板</h1>
+<div class="header-right">
+<button class="btn btn-icon" onclick="prevDay()" title="前一天">&#9664;</button>
+<span class="date-badge" id="cd">--</span>
+<button class="btn btn-icon" onclick="nextDay()" title="后一天">&#9654;</button>
+<button class="btn" onclick="goLatest()">&#9889; 最新</button>
+<span style="color:#3a4050">|</span>
+<button class="btn" onclick="st('overview')" id="to">总览</button>
+<button class="btn" onclick="st('products')" id="tp">品类对比</button>
+<button class="btn" onclick="st('detail')" id="td">数据明细</button>
+<span style="color:#3a4050">|</span>
+<button class="btn btn-primary" onclick="refreshData()">&#8635; 刷新数据</button>
+<button class="btn btn-icon" onclick="document.getElementById('xfi').click()" title="从Excel导入">&#128194;</button>
+<span class="update-info" id="ui">数据至 7月2 | 2026-07-03T10:22:33</span>
+<input type="file" id="xfi" accept=".xlsx,.xls" style="display:none" onchange="hei(event)">
+</div></div>
+<div id="vo">
+<div class="kpi-row" id="kr"></div>
+<div class="section-title">时间 & 销售进度</div>
+<div class="progress-grid" id="pg"></div>
+<div class="section-title">品类当日销售 & ROI</div>
+<div class="product-grid" id="prg"></div>
+<div class="cht-row">
+<div class="card cht-box"><h3>近7日销售趋势</h3><div class="cht-wrap"><canvas id="tc"></canvas></div></div>
+<div class="card cht-box"><h3>品类销售占比</h3><div class="cht-wrap"><canvas id="pc"></canvas></div></div>
+</div></div>
+<div id="vp" style="display:none">
+<div class="section-title">品类目标达成对比</div>
+<div class="cht-row full"><div class="card cht-box"><h3>各品类 GSV 目标 vs 实际 (Q3累计)</h3><div class="cht-wrap"><canvas id="bc"></canvas></div></div></div>
+<div class="section-title">投放 & ROI 分析</div>
+<div class="cht-row">
+<div class="card cht-box"><h3>投放费用 vs 销售额</h3><div class="cht-wrap"><canvas id="cc"></canvas></div></div>
+<div class="card cht-box"><h3>各品类 ROI</h3><div class="cht-wrap" style="height:300px"><canvas id="rc"></canvas></div></div>
+</div>
+<div class="section-title">达成率对比</div>
+<div class="cht-row full"><div class="card cht-box"><h3>各品类目标达成率</h3><div class="cht-wrap" style="height:240px"><canvas id="rtc"></canvas></div></div></div>
+</div>
+<div id="vd" style="display:none">
+<div class="section-title">每日数据明细</div><div class="twrap" id="tw"></div>
+</div></div>
+
+<script>
+var D={"爆香瓶": {"dates": ["7月1", "7月2", "7月3", "7月4", "7月5", "7月6", "7月7", "7月8", "7月9", "7月10", "7月11", "7月12", "7月13", "7月14", "7月15", "7月16", "7月17", "7月18", "7月19", "7月20", "7月21", "7月22", "7月23", "7月24", "7月25", "7月26", "7月27", "7月28", "7月29", "7月30", "7月31", "8月", "8月1", "8月2", "8月3", "8月4", "8月5", "8月6", "8月7", "8月8", "8月9", "8月10", "8月11", "8月12", "8月13", "8月14", "8月15", "8月16", "8月17", "8月18", "8月19", "8月20", "8月21", "8月22", "8月23", "8月24", "8月25", "8月26", "8月27", "8月28", "8月29", "8月30", "8月31", "9月", "9月1", "9月2", "9月3", "9月4", "9月5", "9月6", "9月7", "9月8", "9月9", "9月10", "9月11", "9月12", "9月13", "9月14", "9月15", "9月16", "9月17", "9月18", "9月19", "9月20", "9月21", "9月22", "9月23", "9月24", "9月25", "9月26", "9月27", "9月28", "9月29"], "targets": [75000.0, 75000.0, 80000.0, 85000.0, 85000.0, 70000.0, 70000.0, 80000.0, 80000.0, 85000.0, 90000.0, 90000.0, 70000.0, 80000.0, 80000.0, 85000.0, 85000.0, 85000.0, 90000.0, 80000.0, 80000.0, 95000.0, 95000.0, 90000.0, 90000.0, 100000.0, 80000.0, 80000.0, 120000.0, 110000.0, 130000.0, 2650000.0, 90000.0, 100000.0, 70000.0, 80000.0, 80000.0, 90000.0, 90000.0, 100000.0, 110000.0, 70000.0, 70000.0, 80000.0, 80000.0, 90000.0, 90000.0, 90000.0, 80000.0, 80000.0, 90000.0, 90000.0, 90000.0, 90000.0, 100000.0, 80000.0, 80000.0, 80000.0, 80000.0, 80000.0, 90000.0, 90000.0, 70000.0, 2377000.0, 70000.0, 70000.0, 80000.0, 80000.0, 91000.0, 91000.0, 70000.0, 70000.0, 70000.0, 80000.0, 80000.0, 91000.0, 91000.0, 70000.0, 70000.0, 70000.0, 80000.0, 91000.0, 91000.0, 91000.0, 70000.0, 70000.0, 70000.0, 80000.0, 90000.0, 90000.0, 90000.0, 70000.0, 70000.0], "actuals": [37486.02, 42155.8400000012, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "costs": [45062.64, 45164.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "icon": "🧴", "color": "#f472b6"}, "0感香氛": {"dates": ["7月1", "7月2", "7月3", "7月4", "7月5", "7月6", "7月7", "7月8", "7月9", "7月10", "7月11", "7月12", "7月13", "7月14", "7月15", "7月16", "7月17", "7月18", "7月19", "7月20", "7月21", "7月22", "7月23", "7月24", "7月25", "7月26", "7月27", "7月28", "7月29", "7月30", "7月31", "8月", "8月1", "8月2", "8月3", "8月4", "8月5", "8月6", "8月7", "8月8", "8月9", "8月10", "8月11", "8月12", "8月13", "8月14", "8月15", "8月16", "8月17", "8月18", "8月19", "8月20", "8月21", "8月22", "8月23", "8月24", "8月25", "8月26", "8月27", "8月28", "8月29", "8月30", "8月31", "9月", "9月1", "9月2", "9月3", "9月4", "9月5", "9月6", "9月7", "9月8", "9月9", "9月10", "9月11", "9月12", "9月13", "9月14", "9月15", "9月16", "9月17", "9月18", "9月19", "9月20", "9月21", "9月22", "9月23", "9月24", "9月25", "9月26", "9月27", "9月28", "9月29"], "targets": [47268.0, 47268.0, 61449.0, 70903.0, 70903.0, 47268.0, 47268.0, 47268.0, 47268.0, 61449.0, 70903.0, 70903.0, 47268.0, 47268.0, 47268.0, 47268.0, 61449.0, 70903.0, 70903.0, 47268.0, 47268.0, 47268.0, 47268.0, 61449.0, 70903.0, 70911.0, 44117.0, 44117.0, 44117.0, 44117.0, 57352.0, 1647604.0, 66176.0, 66176.0, 44117.0, 44117.0, 44117.0, 44117.0, 57352.0, 66176.0, 66176.0, 44117.0, 44117.0, 44117.0, 44117.0, 57352.0, 66176.0, 66176.0, 44117.0, 44117.0, 44117.0, 44117.0, 57352.0, 66176.0, 66176.0, 44117.0, 44117.0, 44117.0, 44117.0, 57352.0, 66176.0, 66164.0, 50576.0, 1780292.0, 50576.0, 50576.0, 50576.0, 65749.0, 75864.0, 75864.0, 50576.0, 50576.0, 50576.0, 50576.0, 65749.0, 75864.0, 75864.0, 50576.0, 50576.0, 50576.0, 50576.0, 65749.0, 75864.0, 75864.0, 50576.0, 50576.0, 50576.0, 50576.0, 65749.0, 75864.0, 75864.0, 50576.0, 50576.0], "actuals": [2065.68, 999.8, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "costs": [1851.84, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "icon": "🌿", "color": "#34d399"}, "太空舱": {"dates": ["7月1", "7月2", "7月3", "7月4", "7月5", "7月6", "7月7", "7月8", "7月9", "7月10", "7月11", "7月12", "7月13", "7月14", "7月15", "7月16", "7月17", "7月18", "7月19", "7月20", "7月21", "7月22", "7月23", "7月24", "7月25", "7月26", "7月27", "7月28", "7月29", "7月30", "7月31", "8月", "8月1", "8月2", "8月3", "8月4", "8月5", "8月6", "8月7", "8月8", "8月9", "8月10", "8月11", "8月12", "8月13", "8月14", "8月15", "8月16", "8月17", "8月18", "8月19", "8月20", "8月21", "8月22", "8月23", "8月24", "8月25", "8月26", "8月27", "8月28", "8月29", "8月30", "8月31", "9月", "9月1", "9月2", "9月3", "9月4", "9月5", "9月6", "9月7", "9月8", "9月9", "9月10", "9月11", "9月12", "9月13", "9月14", "9月15", "9月16", "9月17", "9月18", "9月19", "9月20", "9月21", "9月22", "9月23", "9月24", "9月25", "9月26", "9月27", "9月28", "9月29"], "targets": [13787.0, 13787.0, 17923.0, 20680.0, 20680.0, 13787.0, 13787.0, 13787.0, 13787.0, 17923.0, 20680.0, 20680.0, 13787.0, 13787.0, 13787.0, 13787.0, 17923.0, 20680.0, 20680.0, 13787.0, 13787.0, 13787.0, 13787.0, 17923.0, 20680.0, 20678.0, 16765.0, 16765.0, 16765.0, 16765.0, 21794.0, 625595.0, 25147.0, 25147.0, 16765.0, 16765.0, 16765.0, 16765.0, 21794.0, 25147.0, 25147.0, 16765.0, 16765.0, 16765.0, 16765.0, 21794.0, 25147.0, 25147.0, 16765.0, 16765.0, 16765.0, 16765.0, 21794.0, 25147.0, 25147.0, 16765.0, 16765.0, 16765.0, 16765.0, 21794.0, 25147.0, 25143.0, 18713.0, 658689.0, 18713.0, 18713.0, 18713.0, 24327.0, 28070.0, 28070.0, 18713.0, 18713.0, 18713.0, 18713.0, 24327.0, 28070.0, 28070.0, 18713.0, 18713.0, 18713.0, 18713.0, 24327.0, 28070.0, 28070.0, 18713.0, 18713.0, 18713.0, 18713.0, 24327.0, 28070.0, 28070.0, 18713.0, 18713.0], "actuals": [26409.5, 26389.6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "costs": [18836.72, 18836.72, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "icon": "🚀", "color": "#60a5fa"}, "云雾杯": {"dates": ["7月1", "7月2", "7月3", "7月4", "7月5", "7月6", "7月7", "7月8", "7月9", "7月10", "7月11", "7月12", "7月13", "7月14", "7月15", "7月16", "7月17", "7月18", "7月19", "7月20", "7月21", "7月22", "7月23", "7月24", "7月25", "7月26", "7月27", "7月28", "7月29", "7月30", "7月31", "8月", "8月1", "8月2", "8月3", "8月4", "8月5", "8月6", "8月7", "8月8", "8月9", "8月10", "8月11", "8月12", "8月13", "8月14", "8月15", "8月16", "8月17", "8月18", "8月19", "8月20", "8月21", "8月22", "8月23", "8月24", "8月25", "8月26", "8月27", "8月28", "8月29", "8月30", "8月31", "9月", "9月1", "9月2", "9月3", "9月4", "9月5", "9月6", "9月7", "9月8", "9月9", "9月10", "9月11", "9月12", "9月13", "9月14", "9月15", "9月16", "9月17", "9月18", "9月19", "9月20", "9月21", "9月22", "9月23", "9月24", "9月25", "9月26", "9月27", "9月28", "9月29"], "targets": [18907.0, 18907.0, 24579.0, 28361.0, 28361.0, 18907.0, 18907.0, 18907.0, 18907.0, 24579.0, 28361.0, 28361.0, 18907.0, 18907.0, 18907.0, 18907.0, 24579.0, 28361.0, 28361.0, 18907.0, 18907.0, 18907.0, 18907.0, 24579.0, 28361.0, 28369.0, 17647.0, 17647.0, 17647.0, 17647.0, 22941.0, 659041.0, 26470.0, 26470.0, 17647.0, 17647.0, 17647.0, 17647.0, 22941.0, 26470.0, 26470.0, 17647.0, 17647.0, 17647.0, 17647.0, 22941.0, 26470.0, 26470.0, 17647.0, 17647.0, 17647.0, 17647.0, 22941.0, 26470.0, 26470.0, 17647.0, 17647.0, 17647.0, 17647.0, 22941.0, 26470.0, 26464.0, 20231.0, 712119.0, 20231.0, 20231.0, 20231.0, 26300.0, 30346.0, 30346.0, 20231.0, 20231.0, 20231.0, 20231.0, 26300.0, 30346.0, 30346.0, 20231.0, 20231.0, 20231.0, 20231.0, 26300.0, 30357.0, 30346.0, 20231.0, 20231.0, 20231.0, 20231.0, 26300.0, 30346.0, 30346.0, 20231.0, 20231.0], "actuals": [70898.14, 56888.1600000013, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "costs": [45062.64, 37137.74, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "icon": "☁️", "color": "#a78bfa"}, "大魔方": {"dates": ["7月1", "7月2", "7月3", "7月4", "7月5", "7月6", "7月7", "7月8", "7月9", "7月10", "7月11", "7月12", "7月13", "7月14", "7月15", "7月16", "7月17", "7月18", "7月19", "7月20", "7月21", "7月22", "7月23", "7月24", "7月25", "7月26", "7月27", "7月28", "7月29", "7月30", "7月31", "8月", "8月1", "8月2", "8月3", "8月4", "8月5", "8月6", "8月7", "8月8", "8月9", "8月10", "8月11", "8月12", "8月13", "8月14", "8月15", "8月16", "8月17", "8月18", "8月19", "8月20", "8月21", "8月22", "8月23", "8月24", "8月25", "8月26", "8月27", "8月28", "8月29", "8月30", "8月31", "9月", "9月1", "9月2", "9月3", "9月4", "9月5", "9月6", "9月7", "9月8", "9月9", "9月10", "9月11", "9月12", "9月13", "9月14", "9月15", "9月16", "9月17", "9月18", "9月19", "9月20", "9月21", "9月22", "9月23", "9月24", "9月25", "9月26", "9月27", "9月28", "9月29"], "targets": [55146.0, 55146.0, 71690.0, 82720.0, 82720.0, 55146.0, 55146.0, 55146.0, 55146.0, 71690.0, 82720.0, 82720.0, 55146.0, 55146.0, 55146.0, 55146.0, 71690.0, 82720.0, 82720.0, 55146.0, 55146.0, 55146.0, 55146.0, 71690.0, 82720.0, 82725.0, 53571.0, 53571.0, 53571.0, 53571.0, 69642.0, 2007901.0, 80356.0, 80356.0, 53571.0, 53571.0, 53571.0, 53571.0, 69642.0, 80356.0, 80356.0, 53571.0, 53571.0, 53571.0, 53571.0, 69642.0, 80356.0, 80356.0, 53571.0, 53571.0, 53571.0, 53571.0, 69642.0, 80356.0, 80356.0, 53571.0, 53571.0, 53571.0, 53571.0, 69642.0, 80356.0, 80354.0, 68639.0, 2416101.0, 68639.0, 68639.0, 68639.0, 89231.0, 102959.0, 102959.0, 68639.0, 68639.0, 68639.0, 68639.0, 89231.0, 102959.0, 102959.0, 68639.0, 68639.0, 68639.0, 68639.0, 89231.0, 102959.0, 102959.0, 68639.0, 68639.0, 68639.0, 68639.0, 89231.0, 102959.0, 102959.0, 68639.0, 68639.0], "actuals": [105251.04, 115081.359999997, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "costs": [68469.65, 75492.14, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "icon": "🎲", "color": "#fbbf24"}, "季节品": {"dates": ["7月1", "7月2", "7月3", "7月4", "7月5", "7月6", "7月7", "7月8", "7月9", "7月10", "7月11", "7月12", "7月13", "7月14", "7月15", "7月16", "7月17", "7月18", "7月19", "7月20", "7月21", "7月22", "7月23", "7月24", "7月25", "7月26", "7月27", "7月28", "7月29", "7月30", "7月31", "8月", "8月1", "8月2", "8月3", "8月4", "8月5", "8月6", "8月7", "8月8", "8月9", "8月10", "8月11", "8月12", "8月13", "8月14", "8月15", "8月16", "8月17", "8月18", "8月19", "8月20", "8月21", "8月22", "8月23", "8月24", "8月25", "8月26", "8月27", "8月28", "8月29", "8月30", "8月31", "9月", "9月1", "9月2", "9月3", "9月4", "9月5", "9月6", "9月7", "9月8", "9月9", "9月10", "9月11", "9月12", "9月13", "9月14", "9月15", "9月16", "9月17", "9月18", "9月19", "9月20", "9月21", "9月22", "9月23", "9月24", "9月25", "9月26", "9月27", "9月28", "9月29"], "targets": [25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 775000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 750000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0, 25000.0], "actuals": [33746.44, 37199.7600000006, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "costs": [20174.91, 22711.28, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "icon": "🌸", "color": "#fb923c"}, "水果泡泡": {"dates": ["7月1", "7月2", "7月3", "7月4", "7月5", "7月6", "7月7", "7月8", "7月9", "7月10", "7月11", "7月12", "7月13", "7月14", "7月15", "7月16", "7月17", "7月18", "7月19", "7月20", "7月21", "7月22", "7月23", "7月24", "7月25", "7月26", "7月27", "7月28", "7月29", "7月30", "7月31", "8月", "8月1", "8月2", "8月3", "8月4", "8月5", "8月6", "8月7", "8月8", "8月9", "8月10", "8月11", "8月12", "8月13", "8月14", "8月15", "8月16", "8月17", "8月18", "8月19", "8月20", "8月21", "8月22", "8月23", "8月24", "8月25", "8月26", "8月27", "8月28", "8月29", "8月30", "8月31", "9月", "9月1", "9月2", "9月3", "9月4", "9月5", "9月6", "9月7", "9月8", "9月9", "9月10", "9月11", "9月12", "9月13", "9月14", "9月15", "9月16", "9月17", "9月18", "9月19", "9月20", "9月21", "9月22", "9月23", "9月24", "9月25", "9月26", "9月27", "9月28", "9月29"], "targets": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 15000.0, 15000.0, 18000.0, 19000.0, 20000.0, 25000.0, 25000.0, 30000.0, 30000.0, 30000.0, 30000.0, 35000.0, 1057000.0, 40000.0, 40000.0, 30000.0, 30000.0, 30000.0, 30000.0, 35000.0, 40000.0, 40000.0, 30000.0, 30000.0, 30000.0, 30000.0, 35000.0, 40000.0, 40000.0, 30000.0, 30000.0, 30000.0, 30000.0, 35000.0, 40000.0, 40000.0, 30000.0, 30000.0, 30000.0, 30000.0, 35000.0, 40000.0, 40000.0, 37000.0, 1266515.7, 37000.0, 37000.0, 37000.0, 45000.0, 53000.0, 53000.0, 37000.0, 37000.0, 37000.0, 37000.0, 45000.0, 53000.0, 53000.0, 37000.0, 37000.0, 37000.0, 37000.0, 45000.0, 53000.0, 53000.0, 37000.0, 37000.0, 37000.0, 37000.0, 45000.0, 53000.0, 53000.0, 35000.0, 35000.0], "actuals": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "costs": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "icon": "🫧", "color": "#38bdf8"}};
+var P=Object.entries(D).map(function(e){var d=e[1];d.name=e[0];return d});
+var cv=-1;
+
+function fm(v){return (v/10000).toFixed(1)+'万'}
+function fp(v){return v.toFixed(1)+'%'}
+function fn(v){return Math.round(v).toLocaleString()}
+
+function ldd(){
+  var l=-1;
+  for(var i=0;i<P[0].dates.length;i++) if(P.some(function(p){return p.actuals[i]>0})) l=i;
+  return l;
+}
+
+function gvd(){
+  if(cv<0) cv=Math.max(0,ldd());
+  return Math.max(0,Math.min(cv,P[0].dates.length-1));
+}
+
+function svd(i){
+  var l=ldd();
+  if(i<0) cv=l>=0?l:0;
+  else cv=Math.max(0,Math.min(i,P[0].dates.length-1));
+  udd();ra();
+}
+
+function prevDay(){svd(gvd()-1)}
+function nextDay(){svd(gvd()+1)}
+function goLatest(){svd(-1)}
+
+function udd(){
+  var v=gvd();
+  var lb=P[0].dates[v]||'--';
+  var hd=P.some(function(p){return p.actuals[v]>0});
+  document.getElementById('cd').textContent=lb+(hd?' 已更新':' 无数据');
+}
+
+function rk(){
+  var tt=0,ta=0,tc=0;
+  P.forEach(function(p){for(var i=0;i<p.dates.length;i++){tt+=p.targets[i];ta+=p.actuals[i];tc+=p.costs[i]}});
+  var de=ldd()+1;
+  var tp=de/92*100;
+  var ar=tt>0?ta/tt*100:0;
+  var gap=ar-tp;
+  var roi=tc>0?ta/tc:0;
+  document.getElementById('kr').innerHTML=
+    '<div class="card kpi-card c-primary"><div class="label">Q3 GSV 目标</div><div class="value">'+fm(tt)+'</div><div class="sub">7-9月合计</div></div>'+
+    '<div class="card kpi-card c-success"><div class="label">Q3 GSV 汇总</div><div class="value">'+fm(ta)+'</div><div class="sub">达成率 '+fp(ar)+'</div></div>'+
+    '<div class="card kpi-card '+(gap>=0?'c-success':'c-danger')+'"><div class="label">进度 GAP</div><div class="value">'+(gap>=0?'+':'')+fp(gap)+'</div><div class="sub">销售进度 - 时间进度</div></div>'+
+    '<div class="card kpi-card c-warning"><div class="label">净 ROI</div><div class="value">'+roi.toFixed(2)+'</div><div class="sub">投放 '+fm(tc)+'</div></div>';
+}
+
+function rp(){
+  var de=Math.max(0,ldd()+1);
+  var jtp=Math.min(100,de/31*100);
+  var qtp=Math.min(100,de/92*100);
+  var jt=0,ja=0;
+  P.forEach(function(p){for(var i=0;i<31&&i<p.dates.length;i++){jt+=p.targets[i];ja+=p.actuals[i]}});
+  var jsp=jt>0?ja/jt*100:0;
+  var its=[
+    {l:'Q3 时间进度',p:qtp,v:de,t:'92天',c:'pbar-blue'},
+    {l:'7月 时间进度',p:jtp,v:Math.min(de,31),t:'31天',c:'pbar-green'},
+    {l:'7月 销售进度',p:Math.min(100,jsp),v:fm(ja),t:'目标 '+fm(jt),c:jsp>=jtp?'pbar-green':'pbar-orange'}
+  ];
+  document.getElementById('pg').innerHTML=its.map(function(it){
+    return '<div class="card pcard"><div class="label">'+it.l+'</div><div class="value">'+it.p.toFixed(1)+'%</div><div style="font-size:11px;color:#5a6a80">'+it.v+' / '+it.t+'</div><div class="pbar-wrap"><div class="pbar '+it.c+'" style="width:'+it.p+'%"></div></div></div>';
+  }).join('');
+}
+
+function rpr(){
+  var v=gvd();
+  var items=P.map(function(p){
+    var a=p.actuals[v]||0,t=p.targets[v]||0;
+    return{name:p.name,icon:p.icon,color:p.color,actual:a,target:t,rate:t>0?a/t*100:0};
+  });
+  var html='';
+  items.forEach(function(p){
+    var rc=p.rate>=100?'tag-green':p.rate>=50?'tag-yellow':p.rate>0?'tag-red':'tag-gray';
+    var pd=P.find(function(x){return x.name===p.name});
+    var cc=0;
+    for(var i=0;i<=v&&i<pd.costs.length;i++) cc+=pd.costs[i];
+    var roi=cc>0?p.actual/cc:0;
+    var rs=roi>0?roi.toFixed(2):'--';
+    var rcl=roi>=2?'tag-green':roi>=1?'tag-yellow':roi>0?'tag-red':'tag-gray';
+    html+='<div class="card product-card" style="border-top:3px solid '+p.color+'">'+
+      '<div class="icon">'+p.icon+'</div><div class="name">'+p.name+'</div>'+
+      '<div class="amount" style="color:'+p.color+'">'+fn(p.actual)+'</div>'+
+      '<div style="font-size:10px;color:#5a6a80;margin-top:2px">目标 '+fn(p.target)+'</div>'+
+      '<div style="margin-top:6px;display:flex;justify-content:center;gap:8px">'+
+        '<span class="tag '+rc+'">达成 '+fp(p.rate)+'</span>'+
+        '<span class="tag '+rcl+'">ROI '+rs+'</span>'+
+      '</div></div>';
+  });
+  document.getElementById('prg').innerHTML=html;
+}
+
+function rtc(){
+  var i=gvd();
+  var s=Math.max(0,i-6);
+  var lb=P[0].dates.slice(s,i+1);
+  if(!lb.length) return;
+  var td=lb.map(function(_,j){return P.reduce(function(s,p){return s+(p.actuals[s+j]||0)},0)});
+  var ds=[{label:'合计',data:td,borderColor:'#e7e9ea',borderWidth:2,tension:.3,fill:false,pointRadius:4}];
+  P.forEach(function(p){ds.push({label:p.name,data:p.actuals.slice(s,i+1),borderColor:p.color,backgroundColor:p.color+'20',tension:.3,fill:false,pointRadius:3})});
+  var c=document.getElementById('tc');
+  if(c._c) c._c.destroy();
+  c._c=new Chart(c,{type:'line',data:{labels:lb,datasets:ds},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{position:'bottom',labels:{color:'#94a3b8',usePointStyle:true,padding:14,font:{size:10}}}},
+    scales:{x:{ticks:{color:'#5a6a80',maxRotation:45},grid:{color:'#1e2a3a'}},y:{ticks:{color:'#5a6a80',callback:function(v){return(v/10000).toFixed(0)+'w'}},grid:{color:'#1e2a3a'}}}}});
+}
+
+function rpc(){
+  var ts=P.map(function(p){return{name:p.name,value:p.actuals.reduce(function(a,b){return a+b},0),color:p.color}}).sort(function(a,b){return b.value-a.value});
+  var c=document.getElementById('pc');
+  if(c._c) c._c.destroy();
+  c._c=new Chart(c,{type:'doughnut',data:{labels:ts.map(function(t){return t.name}),datasets:[{data:ts.map(function(t){return t.value}),backgroundColor:ts.map(function(t){return t.color}),borderColor:'#0f1419',borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'#94a3b8',padding:10,font:{size:10}}}}}});
+}
+
+function rbc(){
+  var lb=P.map(function(p){return p.name});
+  var tg=P.map(function(p){return p.targets.reduce(function(a,b){return a+b},0)});
+  var ac=P.map(function(p){return p.actuals.reduce(function(a,b){return a+b},0)});
+  var c=document.getElementById('bc');
+  if(c._c) c._c.destroy();
+  c._c=new Chart(c,{type:'bar',data:{labels:lb,datasets:[
+    {label:'GSV 目标',data:tg,backgroundColor:'#3b82f650',borderColor:'#3b82f6',borderWidth:1},
+    {label:'GSV 实际',data:ac,backgroundColor:'#34d39950',borderColor:'#34d399',borderWidth:1}
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#94a3b8',usePointStyle:true}}},scales:{x:{ticks:{color:'#748094'},grid:{display:false}},y:{ticks:{color:'#5a6a80',callback:function(v){return(v/10000).toFixed(0)+'w'}},grid:{color:'#1e2a3a'}}}}});
+}
+
+function rcc(){
+  var lb=P.map(function(p){return p.name});
+  var cs=P.map(function(p){return p.costs.reduce(function(a,b){return a+b},0)});
+  var ac=P.map(function(p){return p.actuals.reduce(function(a,b){return a+b},0)});
+  var c=document.getElementById('cc');
+  if(c._c) c._c.destroy();
+  c._c=new Chart(c,{type:'bar',data:{labels:lb,datasets:[
+    {label:'投放费用',data:cs,backgroundColor:'#f8717150',borderColor:'#f87171',borderWidth:1},
+    {label:'销售额',data:ac,backgroundColor:'#60a5fa50',borderColor:'#60a5fa',borderWidth:1}
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#94a3b8',usePointStyle:true}}},scales:{x:{ticks:{color:'#748094'},grid:{display:false}},y:{ticks:{color:'#5a6a80',callback:function(v){return(v/10000).toFixed(0)+'w'}},grid:{color:'#1e2a3a'}}}}});
+}
+
+function rrc(){
+  var lb=P.map(function(p){return p.name});
+  var rs=P.map(function(p){var tc=p.costs.reduce(function(a,b){return a+b},0);var ta=p.actuals.reduce(function(a,b){return a+b},0);return tc>0?ta/tc:0});
+  var c=document.getElementById('rc');
+  if(c._c) c._c.destroy();
+  c._c=new Chart(c,{type:'bar',data:{labels:lb,datasets:[{label:'ROI',data:rs,backgroundColor:rs.map(function(r){return r>=2?'#34d39960':r>=1?'#fbbf2460':'#f8717160'}),borderColor:rs.map(function(r){return r>=2?'#34d399':r>=1?'#fbbf24':'#f87171'}),borderWidth:1.5,borderRadius:4}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#748094'},grid:{display:false}},y:{ticks:{color:'#5a6a80',callback:function(v){return v.toFixed(2)}},grid:{color:'#1e2a3a'}}}}});
+}
+
+function rrtc(){
+  var lb=P.map(function(p){return p.name});
+  var rs=P.map(function(p){var t=p.targets.reduce(function(a,b){return a+b},0);var a=p.actuals.reduce(function(a,b){return a+b},0);return t>0?a/t*100:0});
+  var c=document.getElementById('rtc');
+  if(c._c) c._c.destroy();
+  c._c=new Chart(c,{type:'bar',data:{labels:lb,datasets:[{label:'达成率 %',data:rs,backgroundColor:rs.map(function(r){return r>=100?'#34d39960':r>=50?'#fbbf2460':'#f8717160'}),borderColor:rs.map(function(r){return r>=100?'#34d399':r>=50?'#fbbf24':'#f87171'}),borderWidth:1}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#5a6a80',callback:function(v){return v+'%'}},grid:{color:'#1e2a3a'}},y:{ticks:{color:'#748094'},grid:{display:false}}}}});
+}
+
+function rtb(){
+  var ds=P[0].dates;
+  var html='<table class="dtable"><thead><tr><th>日期</th>';
+  P.forEach(function(p){html+='<th class="num">'+p.name+' 目标</th><th class="num">实际</th>'});
+  html+='<th class="num">合计目标</th><th class="num">合计实际</th></tr></thead><tbody>';
+  var s=Math.max(0,ldd()-30);
+  for(var i=s;i<ds.length;i++){
+    html+='<tr><td>'+ds[i]+'</td>';
+    var tt=0,ta=0;
+    P.forEach(function(p){
+      var t=p.targets[i]||0,a=p.actuals[i]||0;
+      tt+=t;ta+=a;
+      var cl=a>0?(a>=t?'color:#34d399':'color:#f87171'):'';
+      html+='<td class="num" style="color:#5a6a80">'+(t>0?fn(t):'-')+'</td>';
+      html+='<td class="num" style="'+cl+'">'+(a>0?fn(a):'-')+'</td>';
+    });
+    html+='<td class="num" style="color:#5a6a80">'+fn(tt)+'</td>';
+    html+='<td class="num" style="color:#60a5fa">'+(ta>0?fn(ta):'-')+'</td></tr>';
+  }
+  html+='</tbody></table>';
+  document.getElementById('tw').innerHTML=html;
+}
+
+function refreshData(){location.reload(true)}
+
+function hei(event){
+  var f=event.target.files[0];
+  if(!f) return;
+  stt('正在解析...');
+  var r=new FileReader();
+  r.onload=function(e){
+    try{
+      var wb=XLSX.read(e.target.result,{type:'array'});
+      var ws=wb.Sheets[wb.SheetNames[0]];
+      var range=XLSX.utils.decode_range(ws['!ref']||'A1');
+      var rows=[];
+      for(var R=range.s.r;R<=range.e.r;R++){
+        var row=[];
+        for(var C=range.s.c;C<=range.e.c;C++) row.push(ws[XLSX.utils.encode_cell({r:R,c:C})]?.v??null);
+        rows.push(row);
+      }
+      var prs=[14,24,34,44,54,64,74];
+      var nms=['爆香瓶','0感香氛','太空舱','云雾杯','大魔方','季节品','水果泡泡'];
+      var ics=['🧴','🌿','🚀','☁️','🎲','🌸','🫧'];
+      var cls=['#f472b6','#34d399','#60a5fa','#a78bfa','#fbbf24','#fb923c','#38bdf8'];
+      var nd={},ld=0;
+      for(var pi=0;pi<prs.length;pi++){
+        var dr=prs[pi]-1;
+        if(dr>=rows.length) continue;
+        var ds=[],ts=[],as=[],cs=[];
+        for(var c=3;c<96&&c<rows[dr].length;c++){
+          if(rows[dr][c]!=null&&String(rows[dr][c]).trim()){
+            ds.push(String(rows[dr][c]).trim());
+            ts.push(parseFloat(rows[dr+1]?rows[dr+1][c]:0)||0);
+            as.push(parseFloat(rows[dr+2]?rows[dr+2][c]:0)||0);
+            cs.push(parseFloat(rows[dr+4]?rows[dr+4][c]:0)||0);
+          }
+        }
+        if(ds.length>0){nd[nms[pi]]={dates:ds,targets:ts,actuals:as,costs:cs,icon:ics[pi],color:cls[pi]};ld++}
+      }
+      if(ld>0){
+        D=nd;P=Object.entries(D).map(function(e){var d=e[1];d.name=e[0];return d});
+        goLatest();ra();
+        stt('成功导入 '+ld+' 个品类! 最新: '+P[0].dates[ldd()]);
+      }else stt('未识别到有效数据','error');
+    }catch(err){stt('解析失败: '+err.message,'error')}
+  };
+  r.readAsArrayBuffer(f);event.target.value='';
+}
+
+function stt(msg,tp){
+  tp=tp||'success';
+  var el=document.getElementById('toast');
+  if(!el){el=document.createElement('div');el.id='toast';el.style.cssText='position:fixed;top:20px;right:20px;padding:12px 22px;border-radius:10px;font-size:13px;z-index:9999;transition:all .3s ease;opacity:0;transform:translateY(-10px);';document.body.appendChild(el)}
+  el.style.background=tp==='success'?'#065f46':'#7f1d1d';
+  el.style.color=tp==='success'?'#d1fae5':'#fecaca';
+  el.style.border='1px solid '+(tp==='success'?'#10b981':'#ef4444');
+  el.textContent=msg;el.style.opacity='1';el.style.transform='translateY(0)';
+  setTimeout(function(){el.style.opacity='0';el.style.transform='translateY(-10px)'},3000);
+}
+
+function ra(){rk();rp();rpr();rtc();rpc()}
+
+function st(tab){
+  ['overview','products','detail'].forEach(function(t){
+    document.getElementById('v'+t[0]).style.display=t===tab?'block':'none';
+    document.getElementById('t'+t[0]).className='btn'+(t===tab?' btn-primary':'');
+  });
+  if(tab==='products'){rbc();rcc();rrc();rrtc()}
+  if(tab==='detail') rtb();
+}
+
+(function(){
+  var now=new Date();
+  var noon=new Date(now.getFullYear(),now.getMonth(),now.getDate(),12,0,0);
+  if(now>=noon) noon.setDate(noon.getDate()+1);
+  setTimeout(function(){stt('中午了！点击 刷新数据 更新今日看板')},noon-now);
+})();
+
+svd(-1);ra();
+</script>
+</body>
+</html>
